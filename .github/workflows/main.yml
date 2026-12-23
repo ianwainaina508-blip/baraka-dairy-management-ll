@@ -27,8 +27,7 @@ jobs:
       - name: Prepare app assets
         run: |
           mkdir -p app/src/main/assets
-          cp index.html app/src/main/assets/index.html
-
+          cp Baraka_Dairy_Offline_App.html app/src/main/assets/index.html
       - name: Build APK
         run: gradle assembleDebug
 
