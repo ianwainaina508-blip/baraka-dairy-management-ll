@@ -50,7 +50,19 @@ input,select,textarea{width:100%;padding:12px;border:1px solid #c6d8e7;border-ra
 <div class="card"><h2>Farmer balances</h2><div id="farmerBalances"></div><h3>Payment history</h3><div id="paymentList"></div></div>
 </section>
 <section id="page-production" class="page hidden">
-<div class="card"><h2>Record production batch</h2><label>Date</label><input id="prDate" type="date"><label>Product</label><select id="prProduct"><option>Fresh milk</option><option>Vanilla yoghurt</option><option>Strawberry yoghurt</option><option>Cheese</option><option>Animal feeds</option><option>Other</option></select><div class="row"><div><label>Input milk (litres)</label><input id="prInput" type="number" min="0" step=".01"></div><div><label>Output quantity</label><input id="prOutput" type="number" min="0" step=".01"></div></div><div class="row"><div><label>Output unit</label><select id="prUnit"><option>Litres</option><option>Kg</option><option>Pieces</option><option>Packets</option></select></div><div><label>Batch number</label><input id="prBatch"></div></div><div class="row"><div><label>Expiry date</label><input id="prExpiry" type="date"></div><div><label>Remarks</label><input id="prRemarks"></div></div><button id="saveProduction">Save batch</button></div><div class="card"><h2>Production history</h2><div id="productionList"></div></div>
+<div class="card"><h2>Record production batch</h2><label>Date</label><input id="prDate" type="date"><label>Product</label><select id="prProduct">
+<option>Fresh milk 200ml</option>
+<option>Fresh milk 500ml</option>
+<option>Vanilla yoghurt 150ml</option>
+<option>Vanilla yoghurt 250ml</option>
+<option>Vanilla yoghurt 500ml</option>
+<option>Strawberry yoghurt 150ml</option>
+<option>Strawberry yoghurt 250ml</option>
+<option>Strawberry yoghurt 500ml</option>
+<option>Cheese</option>
+<option>Animal feeds</option>
+<option>Other</option>
+</select><div class="row"><div><label>Input milk (litres)</label><input id="prInput" type="number" min="0" step=".01"></div><div><label>Output quantity</label><input id="prOutput" type="number" min="0" step=".01"></div></div><div class="row"><div><label>Output unit</label><select id="prUnit"><option>Litres</option><option>Kg</option><option>Pieces</option><option>Packets</option></select></div><div><label>Batch number</label><input id="prBatch"></div></div><div class="row"><div><label>Expiry date</label><input id="prExpiry" type="date"></div><div><label>Remarks</label><input id="prRemarks"></div></div><button id="saveProduction">Save batch</button></div><div class="card"><h2>Production history</h2><div id="productionList"></div></div>
 </section>
 <section id="page-salespeople" class="page hidden">
 <div class="card"><h2>Register salesperson</h2><label>Name</label><input id="spName"><label>Phone</label><input id="spPhone"><button id="savePerson">Save salesperson</button></div><div class="card"><h2>Salespeople</h2><div id="peopleList"></div></div>
