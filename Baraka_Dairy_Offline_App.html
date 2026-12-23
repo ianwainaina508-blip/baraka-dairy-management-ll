@@ -121,4 +121,199 @@ $('restore').onchange=async e=>{try{let x=JSON.parse(await e.target.files[0].tex
 $('exportCsv').onclick=()=>{let rows=[['Type','Date','Farmer/Product','Reference','Quantity','Unit','Rate/Price','Amount']];db.farmers.forEach(f=>rows.push(['Farmer','','"'+f.name+'"',f.account,'','','','']));db.intakes.forEach(x=>rows.push(['Milk intake',x.date,farmer(x.farmerId)?.name||'',x.session,x.litres,'L',x.rate,x.litres*x.rate]));db.payments.forEach(x=>rows.push(['Payment',x.date,farmer(x.farmerId)?.name||'',x.method,'','','',x.amount]));db.sales.forEach(x=>rows.push(['Sale',x.date,x.productName,x.personName,x.qty,'units',x.price,x.amount]));db.expenses.forEach(x=>rows.push(['Expense',x.date,x.category,x.description,'','','',x.amount]));download('baraka-dairy-records-'+today()+'.csv',rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')};
 for(const id of ['iDate','pDate','prDate','saleDate','eDate'])$(id).value=today();for(const id of ['dashMonth','intakeMonth','reportMonth'])$(id).value=monthNow();$('dashMonth').onchange=render;$('intakeMonth').onchange=render;$('reportMonth').onchange=render;$('farmerSearch').oninput=render;
 render();
+  // ===== BARAKA DAIRY IMPROVEMENTS =====
+db.settings = db.settings || {};
+if (typeof db.settings.rate !== 'number') db.settings.rate = 0;
+if (typeof db.settings.showRegisters !== 'boolean') db.settings.showRegisters = false;
+
+// Wider desktop layout and printing
+const extraStyle = document.createElement('style');
+extraStyle.textContent = `
+@media(min-width:700px){main{max-width:1500px;padding:22px}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}
+.register-hidden{display:none!important}
+@media print{
+  header,nav,.notice,#msg,button,input,select,label,.no-print{display:none!important}
+  main{max-width:100%;padding:0}
+  .page{display:block!important}
+  .register-hidden{display:block!important}
+  .card{break-inside:avoid;border:1px solid #aaa}
+  body{background:white}
+}`;
+document.head.appendChild(extraStyle);
+
+// Hide recent activity but keep its records
+const recentCard = $('recent').closest('.card');
+if (recentCard) recentCard.style.display = 'none';
+
+// Common rate setting
+const intakeCard = $('iFarmer').closest('.card');
+const rateBox = document.createElement('div');
+rateBox.className = 'notice';
+rateBox.innerHTML = '<b>Common farmer milk rate (KES per litre)</b><input id="commonRate" type="number" min="0.01" step="0.01" placeholder="Enter the rate used for all farmers"><small>This one rate applies to every farmer.</small>';
+intakeCard.insertBefore(rateBox, $('iFarmer').parentElement);
+$('commonRate').value = db.settings.rate || '';
+$('commonRate').onchange = () => {
+  const rate = Number($('commonRate').value);
+  if (rate <= 0) return msg('Enter a rate greater than zero.', true);
+  db.settings.rate = rate;
+  localStorage.setItem(KEY, JSON.stringify(db));
+  $('iRate').value = rate;
+  msg('Common milk rate updated.');
+};
+$('iRate').readOnly = true;
+$('iRate').placeholder = 'Set common rate above';
+$('iRate').value = db.settings.rate || '';
+
+// Searchable farmer field while retaining the original farmer selector
+const farmerSearchInput = document.createElement('input');
+farmerSearchInput.id = 'intakeFarmerSearch';
+farmerSearchInput.setAttribute('list', 'intakeFarmerOptions');
+farmerSearchInput.placeholder = 'Type farmer name or account number';
+const farmerOptions = document.createElement('datalist');
+farmerOptions.id = 'intakeFarmerOptions';
+$('iFarmer').parentElement.insertBefore(farmerSearchInput, $('iFarmer'));
+$('iFarmer').parentElement.insertBefore(farmerOptions, $('iFarmer'));
+$('iFarmer').style.display = 'none';
+
+const originalOpts = opts;
+opts = function () {
+  originalOpts();
+  farmerOptions.innerHTML = db.farmers.map(f =>
+    `<option value="${esc(f.name)} — ${esc(f.account || '')}"></option>`
+  ).join('');
+};
+farmerSearchInput.oninput = () => {
+  const value = farmerSearchInput.value.toLowerCase();
+  const found = db.farmers.find(f =>
+    (f.name + ' — ' + (f.account || '')).toLowerCase() === value ||
+    (f.name || '').toLowerCase() === value ||
+    (f.account || '').toLowerCase() === value
+  );
+  $('iFarmer').value = found ? found.id : '';
+};
+
+// Automatically calculate accepted litres
+function updateAcceptedMilk() {
+  const delivered = Number($('iDelivered').value || 0);
+  const rejected = Number($('iRejected').value || 0);
+  $('iAccepted').value = Math.max(0, delivered - rejected).toFixed(2);
+}
+$('iDelivered').addEventListener('input', updateAcceptedMilk);
+$('iRejected').addEventListener('input', updateAcceptedMilk);
+$('iAccepted').readOnly = true;
+
+// Enforce the common rate when saving every delivery
+const originalSaveIntake = $('saveIntake').onclick;
+$('saveIntake').onclick = () => {
+  const rate = Number(db.settings.rate || 0);
+  if (rate <= 0) return msg('Please set the common milk rate first.', true);
+
+  const value = farmerSearchInput.value.toLowerCase();
+  const found = db.farmers.find(f =>
+    (f.name + ' — ' + (f.account || '')).toLowerCase() === value ||
+    (f.name || '').toLowerCase() === value ||
+    (f.account || '').toLowerCase() === value
+  );
+  if (found) $('iFarmer').value = found.id;
+  if (!$('iFarmer').value) return msg('Please select a farmer from the search suggestions.', true);
+
+  updateAcceptedMilk();
+  $('iRate').value = rate;
+  originalSaveIntake();
+  farmerSearchInput.value = '';
+};
+
+// Show/hide requested registers
+const registerNames = [
+  'Milk intake register',
+  'Farmer balances',
+  'Product stock',
+  'Sales register'
+];
+const registerCards = [];
+registerNames.forEach(name => {
+  const heading = [...document.querySelectorAll('.card h2')]
+    .find(h => h.textContent.trim() === name);
+  if (!heading) return;
+  const card = heading.closest('.card');
+  card.classList.add('register-card');
+  registerCards.push(card);
+
+  const tools = document.createElement('div');
+  tools.className = 'actions no-print';
+  tools.style.marginTop = '10px';
+  const exportButton = document.createElement('button');
+  exportButton.className = 'secondary';
+  exportButton.textContent = 'Download register';
+  exportButton.onclick = () => {
+    const content = card.innerText;
+    download(
+      'baraka-dairy-' + name.toLowerCase().replaceAll(' ', '-') + '-' + today() + '.txt',
+      content,
+      'text/plain'
+    );
+  };
+  const printButton = document.createElement('button');
+  printButton.textContent = 'Print register';
+  printButton.onclick = () => {
+    card.classList.remove('register-hidden');
+    window.print();
+    applyRegisterVisibility();
+  };
+  tools.append(exportButton, printButton);
+  card.appendChild(tools);
+});
+
+function applyRegisterVisibility() {
+  registerCards.forEach(card =>
+    card.classList.toggle('register-hidden', !db.settings.showRegisters)
+  );
+}
+const registerToggle = document.createElement('button');
+registerToggle.className = 'secondary';
+registerToggle.style.margin = '8px 0';
+registerToggle.textContent = 'Show registers';
+registerToggle.onclick = () => {
+  db.settings.showRegisters = !db.settings.showRegisters;
+  localStorage.setItem(KEY, JSON.stringify(db));
+  applyRegisterVisibility();
+  registerToggle.textContent = db.settings.showRegisters ? 'Hide registers' : 'Show registers';
+};
+document.querySelector('main').insertBefore(registerToggle, $('msg'));
+applyRegisterVisibility();
+registerToggle.textContent = db.settings.showRegisters ? 'Hide registers' : 'Show registers';
+
+// Business summary download and print
+const summaryTools = document.createElement('div');
+summaryTools.className = 'actions no-print';
+summaryTools.style.marginTop = '12px';
+const summaryDownload = document.createElement('button');
+summaryDownload.textContent = 'Download business summary';
+summaryDownload.onclick = () => {
+  download(
+    'baraka-dairy-business-summary-' + today() + '.txt',
+    'BARAKA DAIRY LLC — BUSINESS SUMMARY\nDate: ' + today() + '\n\n' + $('summary').innerText,
+    'text/plain'
+  );
+};
+const summaryPrint = document.createElement('button');
+summaryPrint.className = 'secondary';
+summaryPrint.textContent = 'Print business summary';
+summaryPrint.onclick = () => window.print();
+summaryTools.append(summaryDownload, summaryPrint);
+$('summary').parentElement.appendChild(summaryTools);
+
+// Ensure settings and common rate survive normal app saves
+const originalRender = render;
+render = function () {
+  originalRender();
+  if ($('commonRate') && document.activeElement !== $('commonRate')) {
+    $('commonRate').value = db.settings.rate || '';
+  }
+  if ($('iRate')) $('iRate').value = db.settings.rate || '';
+  applyRegisterVisibility();
+};
+render();
+msg('Improvements added. Set the common milk rate before recording deliveries.');
+// ===== END IMPROVEMENTS =====
 </script></body></html>
